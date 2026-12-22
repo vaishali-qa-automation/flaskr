@@ -73,6 +73,51 @@ class CommentsTestCase(unittest.TestCase):
         assert b'<script>' not in data
         assert b'No comments yet' in self.app.get('/entry/%d' % other_id).data
 
+    def comment_count(self):
+        with flaskr.app.app_context():
+            return flaskr.get_db().execute(
+                'SELECT count(*) FROM comments').fetchone()[0]
+
+    def post_comment(self, entry_id, body):
+        return self.app.post('/entry/%d/comments' % entry_id,
+                             data=dict(body=body), follow_redirects=True)
+
+    def test_authenticated_user_can_comment(self):
+        entry_id = self.add_entry()
+        self.login()
+        rv = self.post_comment(entry_id, '  Nice post  ')
+        assert b'Comment was successfully added' in rv.data
+        assert b'Nice post' in rv.data
+        assert b'<strong>admin</strong>' in rv.data
+        assert self.comment_count() == 1
+
+    def test_empty_and_whitespace_comments_rejected(self):
+        entry_id = self.add_entry()
+        self.login()
+        for body in ('', '   \n\t '):
+            rv = self.post_comment(entry_id, body)
+            assert b'Comment cannot be empty' in rv.data
+        assert self.comment_count() == 0
+
+    def test_comment_length_limit(self):
+        entry_id = self.add_entry()
+        self.login()
+        rv = self.post_comment(entry_id, 'x' * 1001)
+        assert b'cannot be longer than 1000 characters' in rv.data
+        assert self.comment_count() == 0
+        self.post_comment(entry_id, 'x' * 1000)
+        assert self.comment_count() == 1
+
+    def test_anonymous_post_is_401_and_not_persisted(self):
+        entry_id = self.add_entry()
+        rv = self.post_comment(entry_id, 'hello')
+        assert rv.status_code == 401
+        assert self.comment_count() == 0
+
+    def test_comment_on_unknown_entry_is_404(self):
+        self.login()
+        assert self.post_comment(999, 'hello').status_code == 404
+
     def test_comments_table_exists(self):
         with flaskr.app.app_context():
             cols = [r['name'] for r in flaskr.get_db().execute(
