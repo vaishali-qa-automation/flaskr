@@ -15,6 +15,8 @@ app.config.update(dict(
     PASSWORD='default'
 ))
 
+MAX_COMMENT_LENGTH = 1000
+
 # FLASKR_SETTINGS points to a config file
 app.config.from_envvar('FLASKR_SETTINGS', silent=True)
 
@@ -59,9 +61,71 @@ def close_db(error):
 @app.route('/')
 def show_entries():
     db = get_db()
-    cur = db.execute('SELECT title, text FROM entries ORDER BY id DESC')
+    cur = db.execute('SELECT id, title, text FROM entries ORDER BY id DESC')
     entries = cur.fetchall()
     return render_template('show_entries.html', entries=entries)
+
+
+def get_comments(entry_id):
+    """Returns the comments of an entry, oldest first."""
+    cur = get_db().execute(
+        'SELECT id, author, body, created_at FROM comments '
+        'WHERE entry_id = ? ORDER BY created_at ASC, id ASC', [entry_id])
+    return cur.fetchall()
+
+
+@app.route('/entry/<int:entry_id>')
+def show_entry(entry_id):
+    entry = get_db().execute(
+        'SELECT id, title, text FROM entries WHERE id = ?',
+        [entry_id]).fetchone()
+    if entry is None:
+        abort(404)
+    return render_template('show_entry.html', entry=entry,
+                           comments=get_comments(entry_id))
+
+
+@app.route('/entry/<int:entry_id>/comments', methods=['POST'])
+def add_comment(entry_id):
+    author = session.get('username')
+    if not session.get('logged_in') or not author:
+        abort(401)
+    db = get_db()
+    if db.execute('SELECT 1 FROM entries WHERE id = ?',
+                  [entry_id]).fetchone() is None:
+        abort(404)
+    body = request.form.get('body', '').strip()
+    if not body:
+        flash('Comment cannot be empty')
+    elif len(body) > MAX_COMMENT_LENGTH:
+        flash('Comment cannot be longer than %d characters'
+              % MAX_COMMENT_LENGTH)
+    else:
+        db.execute('INSERT INTO comments (entry_id, author, body) '
+                   'VALUES (?, ?, ?)', [entry_id, author, body])
+        db.commit()
+        flash('Comment was successfully added')
+    return redirect(url_for('show_entry', entry_id=entry_id))
+
+
+@app.route('/entry/<int:entry_id>/comments/<int:comment_id>/delete',
+           methods=['POST'])
+def delete_comment(entry_id, comment_id):
+    username = session.get('username')
+    if not session.get('logged_in') or not username:
+        abort(401)
+    db = get_db()
+    comment = db.execute(
+        'SELECT author FROM comments WHERE id = ? AND entry_id = ?',
+        [comment_id, entry_id]).fetchone()
+    if comment is None:
+        abort(404)
+    if comment['author'] != username:
+        abort(403)
+    db.execute('DELETE FROM comments WHERE id = ?', [comment_id])
+    db.commit()
+    flash('Comment was deleted')
+    return redirect(url_for('show_entry', entry_id=entry_id))
 
 
 @app.route('/add', methods=['POST'])
@@ -86,6 +150,7 @@ def login():
             error = 'Invalid password'
         else:
             session['logged_in'] = True
+            session['username'] = request.form['username']
             flash('You were logged in')
             return redirect(url_for('show_entries'))
     return render_template('login.html', error=error)
@@ -94,5 +159,6 @@ def login():
 @app.route('/logout')
 def logout():
     session.pop('logged_in', None)
+    session.pop('username', None)
     flash('You were logged out')
     return redirect(url_for('show_entries'))
