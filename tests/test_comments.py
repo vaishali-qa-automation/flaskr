@@ -118,6 +118,58 @@ class CommentsTestCase(unittest.TestCase):
         self.login()
         assert self.post_comment(999, 'hello').status_code == 404
 
+    def delete_comment(self, entry_id, comment_id):
+        return self.app.post(
+            '/entry/%d/comments/%d/delete' % (entry_id, comment_id),
+            follow_redirects=True)
+
+    def first_comment_id(self):
+        with flaskr.app.app_context():
+            return flaskr.get_db().execute(
+                'SELECT min(id) FROM comments').fetchone()[0]
+
+    def test_author_can_delete_own_comment(self):
+        entry_id = self.add_entry()
+        self.login()
+        self.post_comment(entry_id, 'to be removed')
+        rv = self.delete_comment(entry_id, self.first_comment_id())
+        assert b'Comment was deleted' in rv.data
+        assert b'to be removed' not in rv.data
+        assert self.comment_count() == 0
+
+    def test_other_user_cannot_delete_comment(self):
+        entry_id = self.add_entry()
+        self.login()
+        self.post_comment(entry_id, 'mine')
+        self.logout()
+        flaskr.app.config['USERNAME'] = 'bob'
+        try:
+            self.login('bob', 'default')
+            rv = self.delete_comment(entry_id, self.first_comment_id())
+        finally:
+            flaskr.app.config['USERNAME'] = 'admin'
+        assert rv.status_code == 403
+        assert self.comment_count() == 1
+
+    def test_anonymous_cannot_delete_comment(self):
+        entry_id = self.add_entry()
+        self.login()
+        self.post_comment(entry_id, 'mine')
+        self.logout()
+        rv = self.delete_comment(entry_id, self.first_comment_id())
+        assert rv.status_code == 401
+        assert self.comment_count() == 1
+
+    def test_delete_requires_matching_entry_and_existing_comment(self):
+        entry_id = self.add_entry()
+        other_id = self.add_entry(title='Other')
+        self.login()
+        self.post_comment(entry_id, 'mine')
+        comment_id = self.first_comment_id()
+        assert self.delete_comment(other_id, comment_id).status_code == 404
+        assert self.delete_comment(entry_id, 999).status_code == 404
+        assert self.comment_count() == 1
+
     def test_comments_table_exists(self):
         with flaskr.app.app_context():
             cols = [r['name'] for r in flaskr.get_db().execute(

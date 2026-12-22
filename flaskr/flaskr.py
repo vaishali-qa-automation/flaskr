@@ -108,6 +108,26 @@ def add_comment(entry_id):
     return redirect(url_for('show_entry', entry_id=entry_id))
 
 
+@app.route('/entry/<int:entry_id>/comments/<int:comment_id>/delete',
+           methods=['POST'])
+def delete_comment(entry_id, comment_id):
+    username = session.get('username')
+    if not session.get('logged_in') or not username:
+        abort(401)
+    db = get_db()
+    comment = db.execute(
+        'SELECT author FROM comments WHERE id = ? AND entry_id = ?',
+        [comment_id, entry_id]).fetchone()
+    if comment is None:
+        abort(404)
+    if comment['author'] != username:
+        abort(403)
+    db.execute('DELETE FROM comments WHERE id = ?', [comment_id])
+    db.commit()
+    flash('Comment was deleted')
+    return redirect(url_for('show_entry', entry_id=entry_id))
+
+
 @app.route('/add', methods=['POST'])
 def add_entry():
     if not session.get('logged_in'):
