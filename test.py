@@ -1,6 +1,8 @@
-#!/usr/bin/env python3
-import sys
 import platform
+import sys
+from datetime import datetime, timezone
 
-print("GitHub connectivity smoke test OK")
-print("python:", sys.version.split()[0], "| platform:", platform.platform())
+print("git connection smoke test ok")
+print("utc:", datetime.now(timezone.utc).isoformat())
+print("python:", sys.version.split()[0])
+print("platform:", platform.platform())
