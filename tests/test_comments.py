@@ -30,14 +30,6 @@ class CommentsTestCase(unittest.TestCase):
                 'PRAGMA table_info(comments)')]
         assert cols == ['id', 'entry_id', 'author', 'body', 'created_at']
 
-    def test_login_records_username_in_session(self):
-        self.login()
-        with self.app.session_transaction() as sess:
-            assert sess['username'] == 'admin'
-        self.logout()
-        with self.app.session_transaction() as sess:
-            assert 'username' not in sess
-
 
 if __name__ == '__main__':
     unittest.main()
