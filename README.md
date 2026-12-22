@@ -39,6 +39,28 @@ So, for example in PyCharm, set:
 
 
 
+## Comments
+
+Each entry has a page at `/entry/<id>` (click an entry title) that lists its
+comments oldest first, with author and timestamp.
+
+- Logged-in users can add a comment (1-1000 characters, not blank).
+- Anonymous POSTs to the comment endpoints return `401`; anonymous visitors
+  see a "Log in to comment" link instead of the form.
+- Only the comment's author can delete it (others get `403`). Deletion is
+  permanent (hard delete).
+
+The schema (`flaskr/schema.sql`) has no incremental migrations: `flask initdb`
+drops and recreates the `entries` and `comments` tables, so **running it on an
+existing database erases all data**.
+
+## Tests
+
+```text
+pip install -r requirements.txt
+python -m pytest
+```
+
 ## Production mode
 
 See http://flask.pocoo.org/docs/0.12/deploying/#deployment
