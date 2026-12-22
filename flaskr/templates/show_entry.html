@@ -8,9 +8,25 @@
     <li class=comment>
       <div class=comment-meta><strong>{{ comment.author }}</strong> <time>{{ comment.created_at }}</time></div>
       <div class=comment-body>{{ comment.body }}</div>
+      {% if session.logged_in and session.username == comment.author %}
+      <form action="{{ url_for('delete_comment', entry_id=entry.id, comment_id=comment.id) }}" method=post class=delete-comment>
+        <input type=submit value=Delete>
+      </form>
+      {% endif %}
   {% else %}
     <li><em>No comments yet</em>
   {% endfor %}
   </ul>
+  {% if session.logged_in %}
+    <form action="{{ url_for('add_comment', entry_id=entry.id) }}" method=post class=add-comment>
+      <dl>
+        <dt>Add a comment:
+        <dd><textarea name=body rows=4 cols=40 maxlength=1000></textarea>
+        <dd><input type=submit value="Post comment">
+      </dl>
+    </form>
+  {% else %}
+    <p><a href="{{ url_for('login') }}">Log in to comment</a>
+  {% endif %}
   <p><a href="{{ url_for('show_entries') }}">&laquo; back to all entries</a>
 {% endblock %}

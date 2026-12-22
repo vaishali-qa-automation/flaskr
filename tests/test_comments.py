@@ -170,6 +170,44 @@ class CommentsTestCase(unittest.TestCase):
         assert self.delete_comment(entry_id, 999).status_code == 404
         assert self.comment_count() == 1
 
+    def test_anonymous_sees_login_link_and_no_form(self):
+        entry_id = self.add_entry()
+        data = self.app.get('/entry/%d' % entry_id).data
+        assert b'Log in to comment' in data
+        assert b'name=body' not in data
+
+    def test_logged_in_user_sees_comment_form(self):
+        entry_id = self.add_entry()
+        self.login()
+        data = self.app.get('/entry/%d' % entry_id).data
+        assert b'name=body' in data
+        assert b'Log in to comment' not in data
+
+    def test_delete_control_only_for_comment_author(self):
+        entry_id = self.add_entry()
+        self.login()
+        self.post_comment(entry_id, 'mine')
+        url = '/entry/%d' % entry_id
+        assert b'class=delete-comment' in self.app.get(url).data
+        self.logout()
+        assert b'class=delete-comment' not in self.app.get(url).data
+        flaskr.app.config['USERNAME'] = 'bob'
+        try:
+            self.login('bob', 'default')
+            assert b'class=delete-comment' not in self.app.get(url).data
+        finally:
+            flaskr.app.config['USERNAME'] = 'admin'
+
+    def test_entries_without_comments_and_many_comments_render(self):
+        entry_id = self.add_entry()
+        self.login()
+        assert self.app.get('/entry/%d' % entry_id).status_code == 200
+        for i in range(25):
+            self.post_comment(entry_id, 'comment %d' % i)
+        data = self.app.get('/entry/%d' % entry_id).data.decode()
+        assert data.index('comment 0<') < data.index('comment 24<')
+        assert self.app.get('/').status_code == 200
+
     def test_comments_table_exists(self):
         with flaskr.app.app_context():
             cols = [r['name'] for r in flaskr.get_db().execute(
