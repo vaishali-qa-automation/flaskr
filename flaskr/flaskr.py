@@ -59,9 +59,28 @@ def close_db(error):
 @app.route('/')
 def show_entries():
     db = get_db()
-    cur = db.execute('SELECT title, text FROM entries ORDER BY id DESC')
+    cur = db.execute('SELECT id, title, text FROM entries ORDER BY id DESC')
     entries = cur.fetchall()
     return render_template('show_entries.html', entries=entries)
+
+
+def get_comments(entry_id):
+    """Returns the comments of an entry, oldest first."""
+    cur = get_db().execute(
+        'SELECT id, author, body, created_at FROM comments '
+        'WHERE entry_id = ? ORDER BY created_at ASC, id ASC', [entry_id])
+    return cur.fetchall()
+
+
+@app.route('/entry/<int:entry_id>')
+def show_entry(entry_id):
+    entry = get_db().execute(
+        'SELECT id, title, text FROM entries WHERE id = ?',
+        [entry_id]).fetchone()
+    if entry is None:
+        abort(404)
+    return render_template('show_entry.html', entry=entry,
+                           comments=get_comments(entry_id))
 
 
 @app.route('/add', methods=['POST'])
